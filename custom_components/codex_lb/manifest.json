@@ -1,0 +1,13 @@
+{
+  "domain": "codex_lb",
+  "name": "Codex LB",
+  "codeowners": ["@Jefferderp"],
+  "config_flow": true,
+  "documentation": "https://github.com/Jefferderp/codex-lb-home-assistant",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Jefferderp/codex-lb-home-assistant/issues",
+  "requirements": [],
+  "dependencies": [],
+  "version": "1.0.0"
+}

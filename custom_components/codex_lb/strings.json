@@ -1,0 +1,109 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Codex LB",
+        "description": "Enter the Codex LB URL and a Codex LB API key. The key is stored only in Home Assistant.",
+        "data": {
+          "url": "Codex LB URL",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "url": "Example: http://codex-lb.local:2455",
+          "api_key": "A Codex LB proxy API key with fleet summary access"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect or the response was invalid",
+      "invalid_auth": "The API key was rejected",
+      "invalid_url": "Enter a valid http or https URL"
+    },
+    "abort": {
+      "already_configured": "This Codex LB server is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Codex LB options",
+        "data": {
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "primary_remaining": {
+        "name": "Primary usage remaining"
+      },
+      "primary_reset_at": {
+        "name": "Primary reset time"
+      },
+      "primary_reset_in": {
+        "name": "Time until primary reset"
+      },
+      "secondary_remaining": {
+        "name": "Secondary usage remaining"
+      },
+      "secondary_reset_at": {
+        "name": "Secondary reset time"
+      },
+      "secondary_reset_in": {
+        "name": "Time until secondary reset"
+      },
+      "monthly_remaining": {
+        "name": "Monthly usage remaining"
+      },
+      "monthly_reset_at": {
+        "name": "Monthly reset time"
+      },
+      "monthly_reset_in": {
+        "name": "Time until monthly reset"
+      },
+      "primary_next_reset_at": {
+        "name": "Next primary reset time"
+      },
+      "primary_next_reset_in": {
+        "name": "Time until next primary reset"
+      },
+      "secondary_next_reset_at": {
+        "name": "Next secondary reset time"
+      },
+      "secondary_next_reset_in": {
+        "name": "Time until next secondary reset"
+      },
+      "monthly_next_reset_at": {
+        "name": "Next monthly reset time"
+      },
+      "monthly_next_reset_in": {
+        "name": "Time until next monthly reset"
+      },
+      "requests": {
+        "name": "Requests"
+      },
+      "tokens": {
+        "name": "Tokens"
+      },
+      "cost": {
+        "name": "Cost"
+      },
+      "reset_credits": {
+        "name": "Usage reset credits"
+      },
+      "account_count": {
+        "name": "Accounts"
+      },
+      "active_accounts": {
+        "name": "Active accounts"
+      },
+      "available_accounts": {
+        "name": "Available accounts"
+      }
+    }
+  }
+}
