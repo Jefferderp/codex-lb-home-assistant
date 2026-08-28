@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from .const import CONF_API_KEY
 from .coordinator import CodexLBCoordinator
 
-TO_REDACT = {CONF_API_KEY, "email", "account_id"}
+TO_REDACT = {CONF_API_KEY, "url", "email", "account_id"}
 
 
 async def async_get_config_entry_diagnostics(
