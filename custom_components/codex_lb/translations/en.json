@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to Codex LB",
-        "description": "Enter the Codex LB URL and a Codex LB API key. The key is stored only in Home Assistant.",
+        "description": "Enter the Codex LB URL and API key. HTTPS is recommended; plain HTTP exposes the key to anyone able to observe the network path.",
         "data": {
           "url": "Codex LB URL",
           "api_key": "API key"
@@ -24,7 +24,7 @@
     "error": {
       "cannot_connect": "Unable to connect or the response was invalid",
       "invalid_auth": "The API key was rejected",
-      "invalid_url": "Enter a valid http or https URL"
+      "invalid_url": "Enter a base http or https URL without credentials, a path, query, or fragment"
     },
     "abort": {
       "already_configured": "This Codex LB server is already configured"
@@ -63,15 +63,6 @@
       "secondary_reset_in": {
         "name": "Time until secondary reset"
       },
-      "monthly_remaining": {
-        "name": "Monthly usage remaining"
-      },
-      "monthly_reset_at": {
-        "name": "Monthly reset time"
-      },
-      "monthly_reset_in": {
-        "name": "Time until monthly reset"
-      },
       "primary_next_reset_at": {
         "name": "Next primary reset time"
       },
@@ -83,24 +74,6 @@
       },
       "secondary_next_reset_in": {
         "name": "Time until next secondary reset"
-      },
-      "monthly_next_reset_at": {
-        "name": "Next monthly reset time"
-      },
-      "monthly_next_reset_in": {
-        "name": "Time until next monthly reset"
-      },
-      "requests": {
-        "name": "Requests"
-      },
-      "tokens": {
-        "name": "Tokens"
-      },
-      "cost": {
-        "name": "Cost"
-      },
-      "reset_credits": {
-        "name": "Usage reset credits"
       },
       "account_count": {
         "name": "Accounts"

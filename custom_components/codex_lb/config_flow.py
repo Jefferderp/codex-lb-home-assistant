@@ -13,6 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import CodexLBAuthError, CodexLBClient, CodexLBConnectionError
 from .const import CONF_API_KEY, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN, MIN_SCAN_INTERVAL
+from .models import build_snapshot
 
 
 def _clean_url(value: str) -> str:
@@ -21,7 +22,15 @@ def _clean_url(value: str) -> str:
 
 def _valid_url(value: str) -> bool:
     parsed = urlparse(value)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc) and not parsed.username and not parsed.password
+    return (
+        parsed.scheme in {"http", "https"}
+        and bool(parsed.netloc)
+        and not parsed.username
+        and not parsed.password
+        and not parsed.query
+        and not parsed.fragment
+        and parsed.path in {"", "/"}
+    )
 
 
 class CodexLBConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -36,10 +45,11 @@ class CodexLBConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _validate(self, base_url: str, api_key: str) -> str | None:
         """Validate credentials and return a flow error key."""
         try:
-            await CodexLBClient(async_get_clientsession(self.hass), base_url, api_key).async_get_summary()
+            payload = await CodexLBClient(async_get_clientsession(self.hass), base_url, api_key).async_get_summary()
+            build_snapshot(payload)
         except CodexLBAuthError:
             return "invalid_auth"
-        except CodexLBConnectionError:
+        except (CodexLBConnectionError, ValueError):
             return "cannot_connect"
         return None
 

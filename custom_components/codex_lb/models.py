@@ -1,4 +1,4 @@
-"""Normalize Codex LB fleet and dashboard account payloads."""
+"""Normalize Codex LB fleet-summary payloads."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from typing import Any
 
 @dataclass(frozen=True, slots=True)
 class WindowSnapshot:
+    """One Codex LB quota window."""
+
     remaining_percent: float | None
     reset_at: datetime | None
     window_minutes: int | None
@@ -18,38 +20,33 @@ class WindowSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class AccountSnapshot:
+    """Privacy-safe per-account fleet data."""
+
     account_id: str
     name: str
     status: str
     plan_type: str
     primary: WindowSnapshot
     secondary: WindowSnapshot
-    monthly: WindowSnapshot
-    request_count: int
-    total_tokens: int
-    total_cost_usd: float
-    available_reset_credits: int
 
 
 @dataclass(frozen=True, slots=True)
 class TotalsSnapshot:
+    """Aggregate fleet data derived from the account list."""
+
     account_count: int
     active_account_count: int
     available_account_count: int
     primary_remaining_percent: float | None
     secondary_remaining_percent: float | None
-    monthly_remaining_percent: float | None
     primary_next_reset_at: datetime | None
     secondary_next_reset_at: datetime | None
-    monthly_next_reset_at: datetime | None
-    request_count: int
-    total_tokens: int
-    total_cost_usd: float
-    available_reset_credits: int
 
 
 @dataclass(frozen=True, slots=True)
 class CodexLBSnapshot:
+    """Normalized Codex LB fleet snapshot."""
+
     accounts: tuple[AccountSnapshot, ...]
     totals: TotalsSnapshot
 
@@ -57,41 +54,48 @@ class CodexLBSnapshot:
 def _datetime(value: Any) -> datetime | None:
     if not value:
         return None
-    if isinstance(value, datetime):
-        result = value
-    elif isinstance(value, (int, float)):
-        result = datetime.fromtimestamp(value, tz=UTC)
-    else:
-        text = str(value).strip().replace("Z", "+00:00")
-        try:
-            result = datetime.fromisoformat(text)
-        except ValueError:
-            return None
+    try:
+        if isinstance(value, datetime):
+            result = value
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            result = datetime.fromtimestamp(value, tz=UTC)
+        else:
+            result = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except (OverflowError, OSError, TypeError, ValueError):
+        return None
     return result.replace(tzinfo=UTC) if result.tzinfo is None else result.astimezone(UTC)
 
 
-def _number(value: Any) -> float | None:
-    if value is None:
+def _percent(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
         return None
     try:
-        return max(0.0, min(100.0, float(value)))
-    except (TypeError, ValueError):
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    return max(0.0, min(100.0, number))
+
+
+def _integer(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
 def _window(account: dict[str, Any], name: str, now: datetime) -> WindowSnapshot:
-    fleet = account.get(name) if isinstance(account.get(name), dict) else {}
-    usage = account.get("usage") if isinstance(account.get("usage"), dict) else {}
-    title = name.title()
-    remaining = fleet.get("remainingPercent", usage.get(f"{name}RemainingPercent"))
-    reset_at = _datetime(fleet.get("resetAt", account.get(f"resetAt{title}")))
-    minutes = fleet.get("windowMinutes", account.get(f"windowMinutes{title}"))
-    try:
-        window_minutes = int(minutes) if minutes is not None else None
-    except (TypeError, ValueError):
-        window_minutes = None
-    seconds = max(0, int((reset_at - now).total_seconds())) if reset_at else None
-    return WindowSnapshot(_number(remaining), reset_at, window_minutes, seconds)
+    raw = account.get(name) if isinstance(account.get(name), dict) else {}
+    reset_at = _datetime(raw.get("resetAt"))
+    return WindowSnapshot(
+        remaining_percent=_percent(raw.get("remainingPercent")),
+        reset_at=reset_at,
+        window_minutes=_integer(raw.get("windowMinutes")),
+        seconds_until_reset=max(0, int((reset_at - now).total_seconds())) if reset_at else None,
+    )
 
 
 def _mean(values: list[float]) -> float | None:
@@ -99,12 +103,12 @@ def _mean(values: list[float]) -> float | None:
 
 
 def _account_is_available(account: AccountSnapshot) -> bool:
-    """Return whether an active account has capacity in a reported window."""
+    """Derive availability from active status and reported quota windows."""
     if account.status != "active":
         return False
     reported = [
         window.remaining_percent
-        for window in (account.primary, account.secondary, account.monthly)
+        for window in (account.primary, account.secondary)
         if window.remaining_percent is not None
     ]
     return not reported or any(remaining > 0 for remaining in reported)
@@ -117,36 +121,35 @@ def _next_reset(accounts: list[AccountSnapshot], window: str, now: datetime) -> 
 
 
 def build_snapshot(payload: dict[str, Any], *, now: datetime | None = None) -> CodexLBSnapshot:
-    """Build a stable sensor snapshot from Codex LB API JSON."""
+    """Build a stable sensor snapshot from GET /api/fleet/summary JSON."""
     raw_accounts = payload.get("accounts")
     if not isinstance(raw_accounts, list):
         raise ValueError("Codex LB response must contain an accounts list")
+
     now = (now or datetime.now(UTC)).astimezone(UTC)
     accounts: list[AccountSnapshot] = []
+    seen_ids: set[str] = set()
     for raw in raw_accounts:
         if not isinstance(raw, dict) or not raw.get("accountId"):
-            continue
+            raise ValueError("Codex LB returned an invalid account entry")
         account_id = str(raw["accountId"])
-        alias = str(raw.get("alias") or "").strip()
-        # displayName may be an email address or real name. Only an operator-set
-        # alias is considered safe to copy into Home Assistant's registry.
-        name = alias or f"Account {account_id[:8]}"
-        request_usage = raw.get("requestUsage") if isinstance(raw.get("requestUsage"), dict) else {}
+        if account_id in seen_ids:
+            raise ValueError("Codex LB returned a duplicate account ID")
+        seen_ids.add(account_id)
+
+        # displayName and email can contain PII. Fleet summary has no explicit
+        # operator alias, so registry names use only a short account ID.
         accounts.append(
             AccountSnapshot(
                 account_id=account_id,
-                name=name,
+                name=f"Account {account_id[:8]}",
                 status=str(raw.get("status") or "unknown"),
                 plan_type=str(raw.get("planType") or "unknown"),
                 primary=_window(raw, "primary", now),
                 secondary=_window(raw, "secondary", now),
-                monthly=_window(raw, "monthly", now),
-                request_count=int(request_usage.get("requestCount") or 0),
-                total_tokens=int(request_usage.get("totalTokens") or 0),
-                total_cost_usd=float(request_usage.get("totalCostUsd") or 0),
-                available_reset_credits=int(raw.get("availableResetCredits") or 0),
             )
         )
+
     return CodexLBSnapshot(
         accounts=tuple(accounts),
         totals=TotalsSnapshot(
@@ -154,20 +157,20 @@ def build_snapshot(payload: dict[str, Any], *, now: datetime | None = None) -> C
             active_account_count=sum(account.status == "active" for account in accounts),
             available_account_count=sum(_account_is_available(account) for account in accounts),
             primary_remaining_percent=_mean(
-                [a.primary.remaining_percent for a in accounts if a.primary.remaining_percent is not None]
+                [
+                    account.primary.remaining_percent
+                    for account in accounts
+                    if account.primary.remaining_percent is not None
+                ]
             ),
             secondary_remaining_percent=_mean(
-                [a.secondary.remaining_percent for a in accounts if a.secondary.remaining_percent is not None]
-            ),
-            monthly_remaining_percent=_mean(
-                [a.monthly.remaining_percent for a in accounts if a.monthly.remaining_percent is not None]
+                [
+                    account.secondary.remaining_percent
+                    for account in accounts
+                    if account.secondary.remaining_percent is not None
+                ]
             ),
             primary_next_reset_at=_next_reset(accounts, "primary", now),
             secondary_next_reset_at=_next_reset(accounts, "secondary", now),
-            monthly_next_reset_at=_next_reset(accounts, "monthly", now),
-            request_count=sum(a.request_count for a in accounts),
-            total_tokens=sum(a.total_tokens for a in accounts),
-            total_cost_usd=round(sum(a.total_cost_usd for a in accounts), 6),
-            available_reset_credits=sum(a.available_reset_credits for a in accounts),
         ),
     )

@@ -20,6 +20,15 @@ from .coordinator import CodexLBCoordinator
 from .models import AccountSnapshot
 
 PARALLEL_UPDATES = 0
+STATUSES = [
+    "active",
+    "rate_limited",
+    "quota_exceeded",
+    "paused",
+    "reauth_required",
+    "deactivated",
+    "unknown",
+]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -31,7 +40,7 @@ class CodexLBSensorDescription(SensorEntityDescription):
 
 WINDOW_DESCRIPTIONS: tuple[CodexLBSensorDescription, ...] = tuple(
     description
-    for window in ("primary", "secondary", "monthly")
+    for window in ("primary", "secondary")
     for description in (
         CodexLBSensorDescription(
             key=f"{window}_remaining",
@@ -54,7 +63,7 @@ WINDOW_DESCRIPTIONS: tuple[CodexLBSensorDescription, ...] = tuple(
             native_unit_of_measurement=UnitOfTime.SECONDS,
             suggested_unit_of_measurement=UnitOfTime.HOURS,
             entity_category=EntityCategory.DIAGNOSTIC,
-            value_fn=lambda account, window=window: getattr(account, window).seconds_until_reset,
+            value_fn=lambda account, window=window: _seconds_until(getattr(account, window).reset_at),
         ),
     )
 )
@@ -64,29 +73,11 @@ ACCOUNT_DESCRIPTIONS: tuple[CodexLBSensorDescription, ...] = (
         key="status",
         translation_key="status",
         device_class=SensorDeviceClass.ENUM,
-        options=["active", "rate_limited", "paused", "reauth_required", "deactivated", "unknown"],
+        options=STATUSES,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda account: (
-            account.status
-            if account.status in {"active", "rate_limited", "paused", "reauth_required", "deactivated"}
-            else "unknown"
-        ),
+        value_fn=lambda account: account.status if account.status in STATUSES else "unknown",
     ),
     *WINDOW_DESCRIPTIONS,
-    CodexLBSensorDescription(
-        key="requests", translation_key="requests", value_fn=lambda account: account.request_count
-    ),
-    CodexLBSensorDescription(key="tokens", translation_key="tokens", value_fn=lambda account: account.total_tokens),
-    CodexLBSensorDescription(
-        key="cost",
-        translation_key="cost",
-        native_unit_of_measurement="USD",
-        suggested_display_precision=2,
-        value_fn=lambda account: account.total_cost_usd,
-    ),
-    CodexLBSensorDescription(
-        key="reset_credits", translation_key="reset_credits", value_fn=lambda account: account.available_reset_credits
-    ),
 )
 
 TOTAL_DESCRIPTIONS: tuple[CodexLBSensorDescription, ...] = (
@@ -103,7 +94,7 @@ TOTAL_DESCRIPTIONS: tuple[CodexLBSensorDescription, ...] = (
     ),
     *tuple(
         description
-        for window in ("primary", "secondary", "monthly")
+        for window in ("primary", "secondary")
         for description in (
             CodexLBSensorDescription(
                 key=f"{window}_remaining",
@@ -129,18 +120,6 @@ TOTAL_DESCRIPTIONS: tuple[CodexLBSensorDescription, ...] = (
                 value_fn=lambda total, window=window: _seconds_until(getattr(total, f"{window}_next_reset_at")),
             ),
         )
-    ),
-    CodexLBSensorDescription(key="requests", translation_key="requests", value_fn=lambda total: total.request_count),
-    CodexLBSensorDescription(key="tokens", translation_key="tokens", value_fn=lambda total: total.total_tokens),
-    CodexLBSensorDescription(
-        key="cost",
-        translation_key="cost",
-        native_unit_of_measurement="USD",
-        suggested_display_precision=2,
-        value_fn=lambda total: total.total_cost_usd,
-    ),
-    CodexLBSensorDescription(
-        key="reset_credits", translation_key="reset_credits", value_fn=lambda total: total.available_reset_credits
     ),
 )
 

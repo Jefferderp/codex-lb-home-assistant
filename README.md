@@ -1,6 +1,6 @@
 # Codex LB for Home Assistant
 
-A local-polling Home Assistant custom integration for [Codex LB](https://github.com/Soju06/codex-lb). It creates fleet-wide and per-account sensors for quota remaining, reset times, status, requests, tokens, cost, and usage reset credits.
+A local-polling Home Assistant custom integration for [Codex LB](https://github.com/Soju06/codex-lb). It creates fleet-wide and per-account sensors for quota remaining, reset times, and account status.
 
 ## Requirements
 
@@ -35,14 +35,12 @@ The integration performs one API request per polling interval and fans the resul
 
 **Fleet total device**
 - account, active-account, and available-account counts
-- mean remaining percentage for primary, secondary, and monthly windows
+- mean remaining percentage for primary and secondary windows
 - earliest upcoming reset and time until reset for each window
-- requests, tokens, cost, and usage reset credits summed across accounts
 
 **One device per Codex LB account**
 - account status
-- remaining percentage, reset timestamp, and time until reset for each available window
-- requests, tokens, cost, and usage reset credits
+- remaining percentage, reset timestamp, and time until reset for primary and secondary windows
 
 Totals for remaining usage are the arithmetic mean across accounts reporting the relevant window. Missing quota values remain unknown rather than being treated as 0% or 100%.
 
@@ -52,7 +50,8 @@ Totals for remaining usage are the arithmetic mean across accounts reporting the
 - API keys are sent only to the URL configured by the Home Assistant administrator.
 - Diagnostics redact the API key and expose only aggregate account count and connection state.
 - If Codex LB uses HTTPS, normal certificate validation remains enabled.
-- Account emails are deliberately not copied into entity names; aliases are used when available, otherwise a short non-secret account ID is shown.
+- Plain HTTP is supported for trusted local networks but exposes the API key to anyone able to observe that network path; use HTTPS across untrusted networks.
+- Account emails and display names are deliberately not copied into entity names; a short non-secret account ID is used.
 
 ## Troubleshooting
 
