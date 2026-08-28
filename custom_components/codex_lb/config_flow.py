@@ -92,7 +92,9 @@ class CodexLBConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reauth_entry()
         if user_input is not None:
             api_key = user_input[CONF_API_KEY].strip()
-            if error := await self._validate(entry.data[CONF_URL], api_key):
+            if not api_key:
+                errors["base"] = "invalid_auth"
+            elif error := await self._validate(entry.data[CONF_URL], api_key):
                 errors["base"] = error
             else:
                 return self.async_update_reload_and_abort(

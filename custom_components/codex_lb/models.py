@@ -15,7 +15,6 @@ class WindowSnapshot:
     remaining_percent: float | None
     reset_at: datetime | None
     window_minutes: int | None
-    seconds_until_reset: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,23 +77,28 @@ def _percent(value: Any) -> float | None:
     return max(0.0, min(100.0, number))
 
 
-def _integer(value: Any) -> int | None:
+def _integer(value: Any, *, maximum: int = 2**63 - 1) -> int | None:
     if value is None or isinstance(value, bool):
         return None
-    try:
-        return int(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
+    if isinstance(value, float):
+        if not value.is_integer():
+            return None
+        result = int(value)
+    else:
+        try:
+            result = int(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return result if 0 <= result <= maximum else None
 
 
-def _window(account: dict[str, Any], name: str, now: datetime) -> WindowSnapshot:
+def _window(account: dict[str, Any], name: str) -> WindowSnapshot:
     raw = account.get(name) if isinstance(account.get(name), dict) else {}
     reset_at = _datetime(raw.get("resetAt"))
     return WindowSnapshot(
         remaining_percent=_percent(raw.get("remainingPercent")),
         reset_at=reset_at,
         window_minutes=_integer(raw.get("windowMinutes")),
-        seconds_until_reset=max(0, int((reset_at - now).total_seconds())) if reset_at else None,
     )
 
 
@@ -145,8 +149,8 @@ def build_snapshot(payload: dict[str, Any], *, now: datetime | None = None) -> C
                 name=f"Account {account_id[:8]}",
                 status=str(raw.get("status") or "unknown"),
                 plan_type=str(raw.get("planType") or "unknown"),
-                primary=_window(raw, "primary", now),
-                secondary=_window(raw, "secondary", now),
+                primary=_window(raw, "primary"),
+                secondary=_window(raw, "secondary"),
             )
         )
 

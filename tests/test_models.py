@@ -61,7 +61,7 @@ def test_build_snapshot_parses_exact_fleet_contract_and_totals() -> None:
     assert [account.account_id for account in snapshot.accounts] == ["account-a", "account-b"]
     assert snapshot.accounts[0].name == "Account account-"
     assert snapshot.accounts[0].primary.remaining_percent == 50.0
-    assert snapshot.accounts[0].primary.seconds_until_reset == 3600
+    assert not hasattr(snapshot.accounts[0].primary, "seconds_until_reset")
     assert snapshot.accounts[1].status == "quota_exceeded"
     assert snapshot.totals.account_count == 2
     assert snapshot.totals.active_account_count == 1
@@ -135,3 +135,20 @@ def test_build_snapshot_coerces_bad_window_values_to_unknown() -> None:
     assert account.primary.reset_at is None
     assert account.primary.window_minutes is None
     assert account.secondary.remaining_percent is None
+
+
+def test_build_snapshot_rejects_fractional_or_oversized_window_minutes() -> None:
+    payload = {
+        "accounts": [
+            {
+                "accountId": "odd-account",
+                "primary": {"windowMinutes": 1.9},
+                "secondary": {"windowMinutes": 10**100},
+            }
+        ]
+    }
+
+    account = build_snapshot(payload).accounts[0]
+
+    assert account.primary.window_minutes is None
+    assert account.secondary.window_minutes is None
