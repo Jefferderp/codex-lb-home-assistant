@@ -12,6 +12,13 @@
           "url": "Example: http://codex-lb.local:2455",
           "api_key": "A Codex LB proxy API key with fleet summary access"
         }
+      },
+      "reauth_confirm": {
+        "title": "Update Codex LB authentication",
+        "description": "Enter a replacement Codex LB API key.",
+        "data": {
+          "api_key": "API key"
+        }
       }
     },
     "error": {

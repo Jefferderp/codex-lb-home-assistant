@@ -57,7 +57,7 @@ def test_build_snapshot_preserves_accounts_and_calculates_mean_totals() -> None:
     snapshot = build_snapshot(payload, now=datetime(2026, 8, 28, 19, 0, tzinfo=UTC))
 
     assert [account.account_id for account in snapshot.accounts] == ["account-a", "account-b"]
-    assert snapshot.accounts[0].name == "Alpha"
+    assert snapshot.accounts[0].name == "Account account-"
     assert snapshot.accounts[0].primary.remaining_percent == 50.0
     assert snapshot.accounts[0].primary.seconds_until_reset == 3600
     assert snapshot.totals.account_count == 2
@@ -111,6 +111,7 @@ def test_build_snapshot_uses_non_pii_fallback_name() -> None:
             {
                 "accountId": "abcdef1234567890",
                 "email": "person@example.invalid",
+                "displayName": "A Real Person",
                 "status": "active",
                 "planType": "plus",
                 "primary": {},
@@ -123,6 +124,24 @@ def test_build_snapshot_uses_non_pii_fallback_name() -> None:
 
     assert account.name == "Account abcdef12"
     assert "person" not in account.name
+
+
+def test_build_snapshot_marks_exhausted_active_account_unavailable() -> None:
+    payload = {
+        "accounts": [
+            {
+                "accountId": "exhausted-account",
+                "status": "active",
+                "primary": {"remainingPercent": 0},
+                "secondary": {"remainingPercent": 0},
+            }
+        ]
+    }
+
+    snapshot = build_snapshot(payload)
+
+    assert snapshot.totals.active_account_count == 1
+    assert snapshot.totals.available_account_count == 0
 
 
 def test_build_snapshot_rejects_malformed_payload() -> None:

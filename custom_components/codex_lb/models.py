@@ -98,6 +98,18 @@ def _mean(values: list[float]) -> float | None:
     return round(fmean(values), 2) if values else None
 
 
+def _account_is_available(account: AccountSnapshot) -> bool:
+    """Return whether an active account has capacity in a reported window."""
+    if account.status != "active":
+        return False
+    reported = [
+        window.remaining_percent
+        for window in (account.primary, account.secondary, account.monthly)
+        if window.remaining_percent is not None
+    ]
+    return not reported or any(remaining > 0 for remaining in reported)
+
+
 def _next_reset(accounts: list[AccountSnapshot], window: str, now: datetime) -> datetime | None:
     resets = [getattr(account, window).reset_at for account in accounts]
     future = [reset for reset in resets if reset is not None and reset >= now]
@@ -116,11 +128,9 @@ def build_snapshot(payload: dict[str, Any], *, now: datetime | None = None) -> C
             continue
         account_id = str(raw["accountId"])
         alias = str(raw.get("alias") or "").strip()
-        display_name = str(raw.get("displayName") or "").strip()
-        email = str(raw.get("email") or "").strip().lower()
-        # Codex LB commonly uses email as displayName. Do not copy PII into HA entity names.
-        name = alias or (display_name if display_name and display_name.lower() != email else "")
-        name = name or f"Account {account_id[:8]}"
+        # displayName may be an email address or real name. Only an operator-set
+        # alias is considered safe to copy into Home Assistant's registry.
+        name = alias or f"Account {account_id[:8]}"
         request_usage = raw.get("requestUsage") if isinstance(raw.get("requestUsage"), dict) else {}
         accounts.append(
             AccountSnapshot(
@@ -142,7 +152,7 @@ def build_snapshot(payload: dict[str, Any], *, now: datetime | None = None) -> C
         totals=TotalsSnapshot(
             account_count=len(accounts),
             active_account_count=sum(account.status == "active" for account in accounts),
-            available_account_count=sum(account.status == "active" for account in accounts),
+            available_account_count=sum(_account_is_available(account) for account in accounts),
             primary_remaining_percent=_mean(
                 [a.primary.remaining_percent for a in accounts if a.primary.remaining_percent is not None]
             ),
