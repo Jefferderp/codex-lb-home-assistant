@@ -13,12 +13,15 @@ No Codex LB credentials are bundled in this repository. The API key is entered d
 
 ## Install with HACS
 
-1. In HACS, open **Integrations**.
-2. Open the menu and choose **Custom repositories**.
-3. Add `https://github.com/Jefferderp/codex-lb-home-assistant` as an **Integration**.
-4. Install **Codex LB**, then restart Home Assistant.
-5. Open **Settings → Devices & services → Add integration → Codex LB**.
-6. Enter the URL reachable **from Home Assistant** (for example `http://codex-lb.local:2455`) and a Codex LB API key.
+[![Open your Home Assistant instance and add the Codex LB repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Jefferderp&repository=codex-lb-home-assistant&category=integration)
+
+After adding the repository:
+
+1. Install **Codex LB** in HACS, then restart Home Assistant.
+2. Open **Settings → Devices & services → Add integration → Codex LB**.
+3. Enter the URL reachable **from Home Assistant** (for example `http://codex-lb.local:2455`) and a Codex LB API key.
+
+If the button does not work, add `https://github.com/Jefferderp/codex-lb-home-assistant` as an **Integration** under HACS **Custom repositories**.
 
 The setup flow verifies the connection before saving. The default polling interval is 60 seconds and can be changed from the integration's **Configure** button (minimum 15 seconds).
 
