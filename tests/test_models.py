@@ -95,6 +95,35 @@ def test_fleet_weights_each_reported_window_by_plan_capacity() -> None:
     assert [a.secondary.remaining_percent for a in snapshot.accounts] == [83, 20]
 
 
+def test_business_prolite_contributes_to_reported_windows_only() -> None:
+    accounts = [
+        {
+            "accountId": "a",
+            "planType": "team",
+            "primary": {"remainingPercent": 100},
+            "secondary": {"remainingPercent": 0},
+        },
+        {
+            "accountId": "b",
+            "planType": "team",
+            "primary": {"remainingPercent": 15},
+            "secondary": {"remainingPercent": 69},
+        },
+        {
+            "accountId": "c",
+            "planType": "self_serve_business_prolite",
+            "secondary": {"remainingPercent": 90},
+        },
+    ]
+    snapshot = build_snapshot({"accounts": accounts})
+    assert snapshot.totals.secondary_remaining_percent == 74.14
+    assert snapshot.totals.primary_remaining_percent == 57.5
+    assert snapshot.accounts[2].plan_type == "self_serve_business_prolite"
+
+    accounts[2].update(planType=" Self_Serve_Business_ProLite ", primary={"remainingPercent": 0})
+    assert build_snapshot({"accounts": accounts}).totals.primary_remaining_percent == 16.43
+
+
 def test_fleet_counts_exhausted_capacity_and_skips_unallocated_plans() -> None:
     snapshot = build_snapshot(
         {
@@ -120,6 +149,31 @@ def test_fleet_counts_exhausted_capacity_and_skips_unallocated_plans() -> None:
     assert snapshot.totals.primary_remaining_percent == 16.67
     assert snapshot.totals.secondary_remaining_percent == 0.0
     assert snapshot.accounts[2].secondary.remaining_percent == 100.0
+
+
+def test_unknown_plan_warns_without_repeating_on_each_poll(caplog) -> None:
+    account = {
+        "accountId": "private-id",
+        "planType": " Future_Plan ",
+        "primary": {"remainingPercent": 50},
+        "secondary": {"remainingPercent": 100},
+    }
+    free = {"accountId": "free", "planType": "free", "primary": {"remainingPercent": 100}}
+    for _ in range(2):
+        totals = build_snapshot({"accounts": [account, free]}).totals
+        assert totals.primary_remaining_percent is None
+        assert totals.secondary_remaining_percent is None
+
+    warnings = [r.getMessage() for r in caplog.records if r.name == _MODULE.__name__ and r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert "future_plan" in warnings[0]
+    assert "private-id" not in warnings[0]
+
+
+def test_invalid_plan_does_not_log_raw_payload(caplog) -> None:
+    account = {"accountId": "a", "planType": "private@example.invalid\nextra", "secondary": {"remainingPercent": 1}}
+    assert build_snapshot({"accounts": [account]}).totals.secondary_remaining_percent is None
+    assert "private@example.invalid" not in caplog.text
 
 
 def test_free_plan_only_contributes_to_secondary() -> None:

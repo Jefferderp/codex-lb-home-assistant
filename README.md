@@ -48,6 +48,8 @@ For each window, the integration divides the sum of `remainingPercent × capacit
 
 For example, Plus at 83% and Pro Lite at 20% have weekly capacities of 7,560 and 37,800 credits. Pro Lite carries five times the weight, so the fleet has **30.5% remaining**.
 
+The integration uses Pro Lite's capacity for `self_serve_business_prolite` (Business Pro Lite) in both windows. If a reported percentage has no recognized plan, Home Assistant logs a warning and the integration skips that account in the weighted calculation.
+
 A reported 0% counts as exhausted. Missing percentages and plans with unknown or zero capacity are excluded from that window only. If no eligible capacity remains, the fleet percentage is unknown. Individual account sensors still show the reported percentages.
 
 ## Privacy and security

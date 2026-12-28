@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any, Literal
+
+_LOGGER = logging.getLogger(__name__)
+
+# Fleet identifiers without a separate allocation use the indicated plan's capacity.
+_CAPACITY_ALIASES = {"self_serve_business_prolite": "prolite"}
 
 # Mirror Codex LB's PLAN_CAPACITY_CREDITS_* in app/core/usage/__init__.py.
 # The fleet summary reports percentages and plan types, not credit allocations.
@@ -128,6 +136,12 @@ def _window(account: dict[str, Any], name: str) -> WindowSnapshot:
     )
 
 
+@lru_cache(maxsize=64)
+def _warn_unknown_plan(plan: str) -> None:
+    """Avoid repeating the warning for both windows and every refresh."""
+    _LOGGER.warning("Unknown Codex LB plan %r; excluding it from fleet quota percentages", plan)
+
+
 def _weighted_remaining(accounts: list[AccountSnapshot], window: Literal["primary", "secondary"]) -> float | None:
     """Weight reported percentages by the plan's capacity for this window."""
     capacities = _CAPACITY_CREDITS[window]
@@ -135,8 +149,13 @@ def _weighted_remaining(accounts: list[AccountSnapshot], window: Literal["primar
     total_capacity = 0
     for account in accounts:
         remaining = getattr(account, window).remaining_percent
-        capacity = capacities.get(account.plan_type.strip().lower(), 0)
-        if remaining is None or not capacity:
+        if remaining is None:
+            continue
+        plan = account.plan_type.strip().lower()
+        capacity = capacities.get(_CAPACITY_ALIASES.get(plan, plan))
+        if capacity is None:
+            # Never log arbitrary payload text as a plan identifier.
+            _warn_unknown_plan(plan if re.fullmatch(r"[a-z0-9_-]{1,64}", plan) else "unknown")
             continue
         weighted_sum += remaining * capacity
         total_capacity += capacity
