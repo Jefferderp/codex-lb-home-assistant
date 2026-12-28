@@ -66,9 +66,80 @@ def test_build_snapshot_parses_exact_fleet_contract_and_totals() -> None:
     assert snapshot.totals.account_count == 2
     assert snapshot.totals.active_account_count == 1
     assert snapshot.totals.available_account_count == 1
-    assert snapshot.totals.primary_remaining_percent == 75.0
+    assert snapshot.totals.primary_remaining_percent == 93.48
     assert snapshot.totals.secondary_remaining_percent == 25.0
     assert snapshot.totals.primary_next_reset_at.isoformat() == "2026-08-28T20:00:00+00:00"
+
+
+def test_fleet_weights_each_reported_window_by_plan_capacity() -> None:
+    snapshot = build_snapshot(
+        {
+            "accounts": [
+                {
+                    "accountId": "small",
+                    "planType": "plus",
+                    "primary": {"remainingPercent": 100},
+                    "secondary": {"remainingPercent": 83},
+                },
+                {
+                    "accountId": "large",
+                    "planType": " ProLite ",
+                    "secondary": {"remainingPercent": 20},
+                },
+            ]
+        }
+    )
+
+    assert snapshot.totals.secondary_remaining_percent == 30.5
+    assert snapshot.totals.primary_remaining_percent == 100.0
+    assert [a.secondary.remaining_percent for a in snapshot.accounts] == [83, 20]
+
+
+def test_fleet_counts_exhausted_capacity_and_skips_unallocated_plans() -> None:
+    snapshot = build_snapshot(
+        {
+            "accounts": [
+                {"accountId": "a", "planType": "plus", "primary": {"remainingPercent": 100}},
+                {
+                    "accountId": "b",
+                    "planType": "prolite",
+                    "status": "quota_exceeded",
+                    "primary": {"remainingPercent": 0},
+                    "secondary": {"remainingPercent": 0},
+                },
+                {
+                    "accountId": "c",
+                    "planType": "unrecognized",
+                    "primary": {"remainingPercent": 100},
+                    "secondary": {"remainingPercent": 100},
+                },
+            ]
+        }
+    )
+
+    assert snapshot.totals.primary_remaining_percent == 16.67
+    assert snapshot.totals.secondary_remaining_percent == 0.0
+    assert snapshot.accounts[2].secondary.remaining_percent == 100.0
+
+
+def test_free_plan_only_contributes_to_secondary() -> None:
+    snapshot = build_snapshot(
+        {
+            "accounts": [
+                {
+                    "accountId": "a",
+                    "planType": "free",
+                    "primary": {"remainingPercent": 100},
+                    "secondary": {"remainingPercent": 100},
+                },
+                {"accountId": "b", "planType": "plus", "secondary": {"remainingPercent": 0}},
+                {"accountId": "c", "primary": {"remainingPercent": 50}},
+            ]
+        }
+    )
+
+    assert snapshot.totals.primary_remaining_percent is None
+    assert snapshot.totals.secondary_remaining_percent == 13.04
 
 
 def test_build_snapshot_marks_exhausted_active_account_unavailable() -> None:

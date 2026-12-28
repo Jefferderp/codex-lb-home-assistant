@@ -35,14 +35,20 @@ The integration performs one API request per polling interval and fans the resul
 
 **Fleet total device**
 - account, active-account, and available-account counts
-- mean remaining percentage for primary and secondary windows
+- capacity-weighted remaining percentage for primary and secondary windows
 - earliest upcoming reset and time until reset for each window
 
 **One device per Codex LB account**
 - account status
 - remaining percentage, reset timestamp, and time until reset for primary and secondary windows
 
-Totals for remaining usage are the arithmetic mean across accounts reporting the relevant window. Missing quota values remain unknown rather than being treated as 0% or 100%.
+### How fleet percentages work
+
+For each window, the integration divides the sum of `remainingPercent × capacity` by the sum of the included capacities. It uses a bundled copy of [Codex LB's estimated plan allocations](https://github.com/Soju06/codex-lb/blob/42fec2a294d12088ec22a20ed4b8f00ea21e5a06/app/core/usage/__init__.py), not subscription prices or usage history.
+
+For example, Plus at 83% and Pro Lite at 20% have weekly capacities of 7,560 and 37,800 credits. Pro Lite carries five times the weight, so the fleet has **30.5% remaining**.
+
+A reported 0% counts as exhausted. Missing percentages and plans with unknown or zero capacity are excluded from that window only. If no eligible capacity remains, the fleet percentage is unknown. Individual account sensors still show the reported percentages.
 
 ## Privacy and security
 

@@ -4,8 +4,34 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from statistics import fmean
-from typing import Any
+from typing import Any, Literal
+
+# Mirror Codex LB's PLAN_CAPACITY_CREDITS_* in app/core/usage/__init__.py.
+# The fleet summary reports percentages and plan types, not credit allocations.
+_CAPACITY_CREDITS = {
+    "primary": {
+        "free": 0,
+        "plus": 225,
+        "business": 225,
+        "team": 225,
+        "edu": 225,
+        "pro": 1500,
+        "prolite": 1125,
+        "promax": 1500,
+        "enterprise": 1500,
+    },
+    "secondary": {
+        "free": 1134,
+        "plus": 7560,
+        "business": 7560,
+        "team": 7560,
+        "edu": 7560,
+        "pro": 50400,
+        "prolite": 37800,
+        "promax": 50400,
+        "enterprise": 50400,
+    },
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,8 +128,19 @@ def _window(account: dict[str, Any], name: str) -> WindowSnapshot:
     )
 
 
-def _mean(values: list[float]) -> float | None:
-    return round(fmean(values), 2) if values else None
+def _weighted_remaining(accounts: list[AccountSnapshot], window: Literal["primary", "secondary"]) -> float | None:
+    """Weight reported percentages by the plan's capacity for this window."""
+    capacities = _CAPACITY_CREDITS[window]
+    weighted_sum = 0.0
+    total_capacity = 0
+    for account in accounts:
+        remaining = getattr(account, window).remaining_percent
+        capacity = capacities.get(account.plan_type.strip().lower(), 0)
+        if remaining is None or not capacity:
+            continue
+        weighted_sum += remaining * capacity
+        total_capacity += capacity
+    return round(weighted_sum / total_capacity, 2) if total_capacity else None
 
 
 def _account_is_available(account: AccountSnapshot) -> bool:
@@ -160,20 +197,8 @@ def build_snapshot(payload: dict[str, Any], *, now: datetime | None = None) -> C
             account_count=len(accounts),
             active_account_count=sum(account.status == "active" for account in accounts),
             available_account_count=sum(_account_is_available(account) for account in accounts),
-            primary_remaining_percent=_mean(
-                [
-                    account.primary.remaining_percent
-                    for account in accounts
-                    if account.primary.remaining_percent is not None
-                ]
-            ),
-            secondary_remaining_percent=_mean(
-                [
-                    account.secondary.remaining_percent
-                    for account in accounts
-                    if account.secondary.remaining_percent is not None
-                ]
-            ),
+            primary_remaining_percent=_weighted_remaining(accounts, "primary"),
+            secondary_remaining_percent=_weighted_remaining(accounts, "secondary"),
             primary_next_reset_at=_next_reset(accounts, "primary", now),
             secondary_next_reset_at=_next_reset(accounts, "secondary", now),
         ),
